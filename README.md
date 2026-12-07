@@ -79,10 +79,11 @@ Risultato: 8,8 punti sotto. **Non superato.**
   per esempio SWDA nell'agosto 2011), e il backtest assume esecuzioni che allora non sarebbero
   state realistiche.
 - Un solo periodo storico, una sola valuta, nessuna tassazione modellata.
-- `bot/live.py` crea il contratto con exchange `BVME`, cioè un ordine diretto: con il piano
-  IBKR Fixed costa 4 € invece di 3 €. Andrebbe usato SmartRouting (`SMART` con
-  `primaryExchange="BVME"`) prima di qualsiasi uso reale. Gli ISIN su IBKR non sono stati
-  verificati via API.
+- Il backtest usa commissioni da ordine diretto (minimo 4 €), mentre `bot/live.py` ora
+  invia ordini con SmartRouting (minimo 3 € con il piano Fixed): i costi simulati sono
+  leggermente pessimisti. Con circa 1 € in meno a ordine il verdetto non cambia.
+- La corrispondenza ticker → ISIN su IBKR va verificata con `tools/check_ibkr.py` prima di
+  qualsiasi uso, anche paper.
 
 ## Riprodurre i risultati
 
@@ -90,7 +91,7 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 7 test
+pytest -q                         # 8 test
 python run_backtest.py            # tabelle a terminale + report/ + report/dashboard.html
 xdg-open report/dashboard.html    # dashboard (file HTML unico, funziona offline)
 ```
@@ -103,7 +104,7 @@ i prezzi storici, quindi numeri leggermente diversi da quelli sopra sono normali
 Il codice di esecuzione esiste ed è pensato per essere sicuro per default: DRY-RUN se non
 si passa `--execute`, rifiuto delle porte live finché `allow_live: false`, kill-switch su
 drawdown del 20% o equity sotto 700 € (crea il file `KILL`), al massimo un ribilanciamento al
-mese e 6 ordini per esecuzione, solo ordini limit, log in `logs/`. Il bot si collega a TWS o
+mese e 6 ordini per esecuzione, solo ordini limit con SmartRouting, log in `logs/`. Il bot si collega a TWS o
 IB Gateway dove l'utente fa login: nel codice non ci sono credenziali.
 
 ## Struttura
@@ -116,8 +117,8 @@ bot/walkforward.py   ottimizzazione su finestre passate, test su quelle future
 bot/metrics.py       CAGR, volatilità, Sharpe, max drawdown, Calmar
 bot/dashboard.py     dashboard HTML statica dei risultati
 bot/live.py          esecuzione IBKR con kill-switch (non usata)
-tools/               controllo dei ticker su Yahoo e IBKR
-tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard
+tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR
+tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting
 ```
 
 ## Cosa ho imparato

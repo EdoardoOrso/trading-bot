@@ -31,6 +31,18 @@ def _symbol(yahoo_ticker: str) -> str:
     return yahoo_ticker.split(".")[0]
 
 
+def _contract(sym: str, broker: dict):
+    """Contratto con SmartRouting e borsa primaria BVME.
+
+    Stock(sym, "BVME", ...) sarebbe un ordine DIRETTO: con il piano IBKR Fixed costa
+    0,10% con minimo 4 EUR invece di 0,05% con minimo 3 EUR. primaryExchange serve
+    a identificare lo strumento quotato su Borsa Italiana senza forzarne l'instradamento.
+    """
+    from ib_async import Stock  # import qui: i test girano anche senza TWS
+
+    return Stock(sym, "SMART", broker["currency"], primaryExchange=broker["exchange"])
+
+
 def _load_state() -> dict:
     return json.loads(STATE.read_text()) if STATE.exists() else {}
 
@@ -72,7 +84,7 @@ def run(cfg: dict, execute: bool = False, force: bool = False) -> None:
     _log(f"Segnale al {closes.index[-1].date()}: {w[w > 0].round(3).to_dict()}")
 
     # --- broker ---
-    from ib_async import IB, LimitOrder, Stock  # import qui: i test non ne hanno bisogno
+    from ib_async import IB, LimitOrder  # import qui: i test non ne hanno bisogno
 
     ib = IB()
     ib.connect(b["host"], b["port"], clientId=b["client_id"], readonly=not execute)
@@ -118,7 +130,7 @@ def run(cfg: dict, execute: bool = False, force: bool = False) -> None:
         with open(LOGS / "orders.csv", "a", newline="") as f:
             wr = csv.writer(f)
             for t, sym, delta, px in plan:
-                c = Stock(sym, b["exchange"], b["currency"])
+                c = _contract(sym, b)
                 ib.qualifyContracts(c)
                 side = "BUY" if delta > 0 else "SELL"
                 lim = px * (1 + b["limit_buffer"]) if delta > 0 else px * (1 - b["limit_buffer"])
