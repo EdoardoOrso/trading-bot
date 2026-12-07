@@ -76,5 +76,7 @@ def step(state: dict, opens: pd.DataFrame, closes: pd.DataFrame, costs: Costs) -
                                  round(equity(state["accounts"]["strategia"], px), 2),
                                  round(equity(state["accounts"]["buyhold"], px), 2)])
         state["last_date"] = str(d.date())
+        held = {t for acc in state["accounts"].values() for t in acc["shares"]}
+        state["last_px"] = {t: round(float(px[t]), 4) for t in sorted(held)}
         n += 1
     return n

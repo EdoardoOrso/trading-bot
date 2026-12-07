@@ -17,5 +17,6 @@ logs/
 *.bak
 *.old
 
-# simulazioni locali
+# simulazioni locali e dashboard generata
 paper/
+dashboard.html

@@ -15,6 +15,7 @@ import pandas as pd
 import yaml
 
 from bot.backtest import Costs
+from bot.dashboard import build_all
 from bot.data import drop_incomplete_today, load_prices
 from bot.metrics import metrics
 from bot.paper import new_state, step
@@ -38,6 +39,7 @@ def main() -> None:
         params = {"risky": u["risky"], "defensive": u["defensive"], "cash": u["cash"],
                   **cfg["strategy"]}
         state = new_state(cfg["capital"], start, params, u["benchmark"])
+        state["config"] = a.config
         print(f"Nuova simulazione: {cfg['capital']:,.0f} EUR, parte dal {state['start']}, "
               f"parametri {cfg['strategy']}")
     else:
@@ -55,6 +57,7 @@ def main() -> None:
     pd.DataFrame(state["trades"]).to_csv(out / "trades.csv", index=False)
 
     print(f"Giorni elaborati ora: {n}   ultimo giorno: {state['last_date'] or '-'}")
+    print(f"Dashboard aggiornata: {build_all(paper_dir=a.dir)}")
     if h.empty:
         print(f"Nessun giorno di borsa completo dal {state['start']}: rilancia domani sera.")
         return

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -80,6 +81,8 @@ def main() -> None:
     pd.DataFrame({"strategia_wf": wf_eq, "buyhold_wf": b_wf.equity}).to_csv(out / "equity_wf.csv")
     pd.DataFrame({"strategia_fissi": s.equity, "buyhold_fissi": b.equity}).to_csv(out / "equity_fissi.csv")
     wf_ch.to_csv(out / "wf_params.csv", index=False)
+    (out / "meta.json").write_text(json.dumps({"capitale": cash, "costi": cfg["costs"],
+                                               "config": a.config}, indent=1))
     with open(out / "report.md", "w") as f:
         f.write("# Report backtest\n\n## Parametri fissi\n\n" + t1.to_markdown() +
                 f"\n\nOperazioni: {len(s.trades)} — commissioni: {s.total_fees:.2f} EUR\n\n"
@@ -97,8 +100,8 @@ def main() -> None:
         fig.savefig(out / "equity.png", dpi=120)
     except ImportError:
         pass
-    from bot.dashboard import build
-    print(f"\nReport salvato in {out}/  (dashboard: {build(out, cfg['costs'])})")
+    from bot.dashboard import build_all
+    print(f"\nReport salvato in {out}/  (dashboard: {build_all()})")
 
 
 if __name__ == "__main__":

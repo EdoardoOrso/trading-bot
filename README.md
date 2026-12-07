@@ -108,9 +108,9 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 12 test
-python run_backtest.py            # tabelle a terminale + report/ + report/dashboard.html
-xdg-open report/dashboard.html    # dashboard (file HTML unico, funziona offline)
+pytest -q                         # 13 test
+python run_backtest.py            # tabelle a terminale + report/ + dashboard.html
+xdg-open dashboard.html           # dashboard a schede (file HTML unico, funziona offline)
 ```
 
 I dati vengono scaricati da Yahoo al primo avvio e salvati in `data/`. Yahoo può correggere
@@ -121,7 +121,8 @@ i prezzi storici, quindi numeri leggermente diversi da quelli sopra sono normali
 `run_paper.py` simula un conto in locale, in avanti nel tempo, dal giorno dopo il primo avvio:
 stesse regole e stessi costi del backtest (un test verifica che le due cose coincidano),
 più un conto buy & hold di confronto con lo stesso capitale. Si lancia quando si vuole e
-recupera da solo i giorni mancanti. Non può partire nel passato, quindi l'holdout resta intatto.
+recupera da solo i giorni mancanti e aggiorna la scheda "Paper simulato" della dashboard.
+Non può partire nel passato, quindi l'holdout resta intatto.
 
 ```bash
 python run_paper.py --config config_100k.yaml    # scenario ipotetico da 100.000 €
@@ -145,7 +146,7 @@ bot/strategy.py      dual momentum e buy & hold
 bot/backtest.py      quote intere, commissioni minime, slippage, esecuzione all'open del giorno dopo
 bot/walkforward.py   ottimizzazione su finestre passate, test su quelle future
 bot/metrics.py       CAGR, volatilità, Sharpe, max drawdown, Calmar
-bot/dashboard.py     dashboard HTML statica dei risultati
+bot/dashboard.py     dashboard HTML a schede: backtest per scenario e paper simulato
 bot/paper.py         paper trading simulato in locale
 bot/live.py          esecuzione IBKR con kill-switch (non usata)
 tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR
