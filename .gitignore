@@ -1,0 +1,18 @@
+# ambiente e cache Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# dati scaricati e output rigenerabili
+data/
+report/
+
+# stato e log del bot live (possono contenere dati del conto)
+state.json
+KILL
+logs/
+
+# backup locali
+*.bak
+*.old

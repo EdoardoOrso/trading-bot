@@ -1,0 +1,57 @@
+# ------------------------------------------------------------------
+# Configurazione del bot. VERIFICA i ticker su IBKR e su Yahoo prima di usarli.
+# ------------------------------------------------------------------
+
+capital: 1000            # EUR iniziali (backtest)
+
+# Universo: ETF UCITS quotati su Borsa Italiana (Yahoo: suffisso .MI, IBKR: exchange BVME, EUR)
+universe:
+  risky:                 # asset tra cui scegliere col momentum
+    - SWDA.MI            # iShares Core MSCI World
+    - CSSPX.MI           # iShares Core S&P 500
+    - XMEM.MI            # Xtrackers MSCI EM Swap 1C (storico dal 2010)
+    - PHAU.MI            # WisdomTree Physical Gold ETC (storico dal 2010)
+  defensive: IEAG.MI    # iShares Core EUR Aggregate Bond (storico dal 2010)
+  cash: XEON.MI          # Xtrackers EUR Overnight Rate Swap (proxy liquidità)
+  benchmark: SWDA.MI     # il bot deve battere QUESTO comprato e tenuto
+
+data:
+  start: "2010-01-01"
+  cache_dir: data
+
+costs:                   # metti i numeri REALI del tuo piano commissionale IBKR
+  commission_pct: 0.0010 # 0.10%: Fixed, ordine diretto BVME (ipotesi prudente)
+  min_commission: 4.0    # minimo per ordine in EUR (Fixed Direct Routing)
+  slippage_bps: 10       # spread + slippage stimato (0.10%) per lato
+  min_trade_value: 50    # non fare ordini sotto questa cifra (salvo uscite totali)
+
+strategy:                # parametri di default (usati nel backtest "fisso")
+  lookback_months: 12
+  top_n: 1
+
+walk_forward:
+  train_years: 5
+  test_years: 1
+  grid:
+    lookback_months: [3, 6, 9, 12]
+    top_n: [1, 2]
+
+# Periodo finale tenuto da parte: NON guardarlo finché la strategia non è decisa.
+holdout_start: "2024-01-01"
+
+# ------------------------------------------------------------------
+# Esecuzione (paper / live) via Interactive Brokers TWS o IB Gateway
+# ------------------------------------------------------------------
+broker:
+  host: 127.0.0.1
+  port: 7497             # 7497 = TWS paper, 4002 = Gateway paper. Live: 7496 / 4001
+  client_id: 17
+  allow_live: false      # finché è false il bot RIFIUTA porte non-paper
+  exchange: BVME
+  currency: EUR
+  limit_buffer: 0.005    # ordini limit a ±0.5% dall'ultimo prezzo
+
+risk:
+  max_drawdown: 0.20     # se l'equity scende del 20% dal massimo -> kill-switch
+  min_equity: 700        # sotto questa cifra -> kill-switch
+  max_orders_per_run: 6
