@@ -24,6 +24,7 @@ def main() -> None:
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--holdout", action="store_true")
+    ap.add_argument("--out", default="report", help="cartella dei risultati")
     a = ap.parse_args()
 
     cfg = yaml.safe_load(open(a.config))
@@ -35,7 +36,7 @@ def main() -> None:
     base = {"risky": u["risky"], "defensive": u["defensive"], "cash": u["cash"]}
     bench = {"ticker": u["benchmark"]}
     holdout = pd.Timestamp(cfg["holdout_start"])
-    out = Path("report")
+    out = Path(a.out)
     out.mkdir(exist_ok=True)
 
     # Il primo anno con tutti gli ETF disponibili + 12 mesi di storico per il segnale
@@ -97,7 +98,7 @@ def main() -> None:
     except ImportError:
         pass
     from bot.dashboard import build
-    print(f"\nReport salvato in {out}/  (dashboard: {build(out)})")
+    print(f"\nReport salvato in {out}/  (dashboard: {build(out, cfg['costs'])})")
 
 
 if __name__ == "__main__":

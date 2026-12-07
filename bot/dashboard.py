@@ -58,7 +58,7 @@ def _annual(eq: pd.DataFrame) -> list[dict]:
             for y in r.index]
 
 
-def build_payload(report: Path) -> dict:
+def build_payload(report: Path, costs: dict | None = None) -> dict:
     wf = pd.read_csv(report / "equity_wf.csv", index_col=0, parse_dates=True).dropna()
     fx = pd.read_csv(report / "equity_fissi.csv", index_col=0, parse_dates=True).dropna()
     params = pd.read_csv(report / "wf_params.csv")
@@ -75,6 +75,8 @@ def build_payload(report: Path) -> dict:
 
     return {
         "generato": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "capitale": round(float(wf["strategia_wf"].iloc[0]), 2),
+        "costi": costs,
         "verdetto": verdict(m_s, m_b),
         "wf": {
             "date": [d.strftime("%Y-%m-%d") for d in wf.index],
@@ -98,9 +100,9 @@ def build_payload(report: Path) -> dict:
     }
 
 
-def build(report_dir: str | Path = "report") -> Path:
+def build(report_dir: str | Path = "report", costs: dict | None = None) -> Path:
     report = Path(report_dir)
-    payload = build_payload(report)
+    payload = build_payload(report, costs)
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     html = TEMPLATE.replace("__DATA__", data.replace("</", "<\\/"))
     out = report / "dashboard.html"
@@ -205,7 +207,7 @@ const kpi = (label, a, b, fmt) => `<div class="panel kpi"><div class="label">${l
   <div class="row"><span class="v small"><span class="sw" style="background:${S2}"></span>${fmt(b)}</span></div></div>`;
 const k = $(`<div class="kpis"></div>`);
 [
-  kpi('1000 € diventano', ms.finale_eur, mb.finale_eur, v => eur(v)),
+  kpi(eur(D.capitale) + ' diventano', ms.finale_eur, mb.finale_eur, v => eur(v)),
   kpi('CAGR', ms.CAGR, mb.CAGR, v => pct(v)),
   kpi('Max drawdown', ms.max_drawdown, mb.max_drawdown, v => pct(v)),
   kpi('Sharpe', ms.sharpe, mb.sharpe, v => nf(v)),
@@ -316,7 +318,7 @@ function barChart(el, cats, vals, opt) {
 
 // --- equity + drawdown
 const g1 = $(`<div class="grid2"></div>`);
-const pEq = $(`<div class="panel"><h2>Equity out-of-sample (walk-forward), 1000 € iniziali</h2>${legend}<div class="chart"></div></div>`);
+const pEq = $(`<div class="panel"><h2>Equity out-of-sample (walk-forward), ${eur(D.capitale)} iniziali</h2>${legend}<div class="chart"></div></div>`);
 const pAn = $(`<div class="panel"><h2>Rendimento per anno</h2><div class="scroll"><table>
   <thead><tr><th>anno</th><th><span class="sw" style="background:${S1}"></span>strat.</th><th><span class="sw" style="background:${S2}"></span>B&amp;H</th><th>diff.</th></tr></thead>
   <tbody>${W.annuale.map(r => `<tr><td>${r.anno}</td><td>${pct(r.strategia, 1)}</td><td>${pct(r.buyhold, 1)}</td><td>${pct(r.strategia - r.buyhold, 1)}</td></tr>`).join('')}</tbody>
@@ -324,7 +326,7 @@ const pAn = $(`<div class="panel"><h2>Rendimento per anno</h2><div class="scroll
 g1.append(pEq, pAn); app.append(g1);
 lineChart(pEq.querySelector('.chart'), W.date,
   [{name: 'strategia', short: 'strat.', c: S1, v: W.strategia}, {name: 'buy & hold', short: 'B&H', c: S2, v: W.buyhold}],
-  {height: 300, ref: 1000, label: 'Equity walk-forward contro buy and hold', fmt: (v, full) => full ? eur(v, 2) : nf(v, 0)});
+  {height: 300, ref: D.capitale, label: 'Equity walk-forward contro buy and hold', fmt: (v, full) => full ? eur(v, 2) : nf(v, 0)});
 
 const pDD = $(`<div class="panel"><h2>Drawdown dal massimo precedente</h2>${legend}<div class="chart"></div></div>`);
 app.append(pDD);
@@ -355,7 +357,7 @@ const fs = F.m_strategia, fb = F.m_buyhold;
 g3.append($(`<div class="panel"><h2>Parametri fissi ${fs.inizio} → ${fs.fine} (ottimistico: parametri scelti guardando i dati)</h2><table>
   <thead><tr><th></th><th><span class="sw" style="background:${S1}"></span>strategia</th><th><span class="sw" style="background:${S2}"></span>buy &amp; hold</th></tr></thead>
   <tbody>
-  <tr><td>1000 € diventano</td><td>${eur(fs.finale_eur)}</td><td>${eur(fb.finale_eur)}</td></tr>
+  <tr><td>${eur(D.capitale)} diventano</td><td>${eur(fs.finale_eur)}</td><td>${eur(fb.finale_eur)}</td></tr>
   <tr><td>CAGR</td><td>${pct(fs.CAGR)}</td><td>${pct(fb.CAGR)}</td></tr>
   <tr><td>Max drawdown</td><td>${pct(fs.max_drawdown)}</td><td>${pct(fb.max_drawdown)}</td></tr>
   <tr><td>Sharpe</td><td>${nf(fs.sharpe)}</td><td>${nf(fb.sharpe)}</td></tr>
@@ -363,7 +365,7 @@ g3.append($(`<div class="panel"><h2>Parametri fissi ${fs.inizio} → ${fs.fine} 
   </tbody></table>
   <h2 style="margin-top:16px">Limiti di questo test</h2>
   <ul class="note">
-    <li>Commissioni prudenti (Fixed, ordine diretto BVME: 0,10%, minimo 4 €).</li>
+    ${D.costi ? `<li>Commissioni ${nf(D.costi.commission_pct * 100)}% con minimo ${eur(D.costi.min_commission)} per ordine, slippage ${nf(D.costi.slippage_bps / 100)}% per lato.</li>` : ''}
     <li>Prezzi Yahoo: nei primi anni alcuni ETF hanno giorni senza scambi (prezzi fermi).</li>
     <li>Un solo periodo storico, in gran parte rialzista: non dice nulla sul futuro.</li>
     <li>Holdout dal 2024 non ancora usato.</li>

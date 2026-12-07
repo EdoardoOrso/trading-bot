@@ -6,7 +6,7 @@ __pycache__/
 
 # dati scaricati e output rigenerabili
 data/
-report/
+report*/
 
 # stato e log del bot live (possono contenere dati del conto)
 state.json
@@ -16,3 +16,6 @@ logs/
 # backup locali
 *.bak
 *.old
+
+# simulazioni locali
+paper/

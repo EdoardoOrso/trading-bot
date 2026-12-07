@@ -28,6 +28,23 @@ Walk-forward 2016-06 → 2023-12, 1000 € iniziali, al netto di commissioni e s
 Anche con i parametri fissi, che sono ottimistici per costruzione perché scelti guardando
 i dati, la strategia perde: 4,2% contro 11,7% annuo (2011–2023, 77 operazioni, 308 € di commissioni).
 
+### Scenario ipotetico: 100.000 €
+
+Stesso test con 100.000 € e costi reali con SmartRouting (0,05%, minimo 3 €), dove il minimo per
+ordine diventa irrilevante. Previsione scritta prima di lanciarlo: "non passa lo stesso".
+
+| Walk-forward 2016–2023 | Strategia | Buy & hold SWDA |
+|---|---:|---:|
+| CAGR | 6,40% | 11,02% |
+| Sharpe | 0,57 | 0,74 |
+| Max drawdown | -19,4% | -33,6% |
+| Commissioni | 2.867 € (~0,3% l'anno) | |
+
+Con 1000 € i costi si mangiano circa 4,5 punti l'anno (1,9% contro 6,4%), ma anche quasi senza
+costi restano 4,6 punti di distacco: il problema è la strategia in questo periodo, non solo le
+commissioni. Il drawdown è molto più basso, ma con uno Sharpe inferiore un mix di SWDA e
+liquidità con la stessa volatilità avrebbe reso di più.
+
 **Criterio di successo, fissato prima di vedere i risultati:** CAGR walk-forward ≥ buy & hold,
 oppure al massimo 1 punto sotto con un max drawdown migliore di almeno 10 punti.
 Risultato: 8,8 punti sotto. **Non superato.**
@@ -91,13 +108,26 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 8 test
+pytest -q                         # 12 test
 python run_backtest.py            # tabelle a terminale + report/ + report/dashboard.html
 xdg-open report/dashboard.html    # dashboard (file HTML unico, funziona offline)
 ```
 
 I dati vengono scaricati da Yahoo al primo avvio e salvati in `data/`. Yahoo può correggere
 i prezzi storici, quindi numeri leggermente diversi da quelli sopra sono normali.
+
+## Paper trading simulato (senza broker)
+
+`run_paper.py` simula un conto in locale, in avanti nel tempo, dal giorno dopo il primo avvio:
+stesse regole e stessi costi del backtest (un test verifica che le due cose coincidano),
+più un conto buy & hold di confronto con lo stesso capitale. Si lancia quando si vuole e
+recupera da solo i giorni mancanti. Non può partire nel passato, quindi l'holdout resta intatto.
+
+```bash
+python run_paper.py --config config_100k.yaml    # scenario ipotetico da 100.000 €
+```
+
+Con un ribilanciamento al mese servono anni di simulazione prima che il confronto significhi qualcosa.
 
 ## Esecuzione su IBKR (presente ma non usata)
 
@@ -116,9 +146,10 @@ bot/backtest.py      quote intere, commissioni minime, slippage, esecuzione all'
 bot/walkforward.py   ottimizzazione su finestre passate, test su quelle future
 bot/metrics.py       CAGR, volatilità, Sharpe, max drawdown, Calmar
 bot/dashboard.py     dashboard HTML statica dei risultati
+bot/paper.py         paper trading simulato in locale
 bot/live.py          esecuzione IBKR con kill-switch (non usata)
 tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR
-tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting
+tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting, paper
 ```
 
 ## Cosa ho imparato
