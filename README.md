@@ -185,6 +185,11 @@ python run_gui.py
 sh tools/install_desktop.sh       # voce "trading-bot" nel menu delle applicazioni
 ```
 
+Dopo `install_desktop.sh` l'app si apre dal menu, con la sua icona, senza terminale. Aperta dal
+menu non vede le variabili definite in `~/.zshrc`: se lì ci sono quelle degli avvisi
+(`TRADINGBOT_*`), gli script lanciati dall'app non mandano avvisi. Per averle anche lì vanno in
+`~/.config/environment.d/trading-bot.conf` (righe `NOME=valore`, poi rifare il login).
+
 ## Struttura
 
 ```

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 from PySide6.QtCore import QProcess, QProcessEnvironment, QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices, QIcon
 from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QInputDialog, QLabel, QListWidget, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
@@ -30,6 +30,7 @@ from .charts import LineChart
 from .status import drawdown, snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
+ICON = Path(__file__).resolve().parent / "assets" / "trading-bot.svg"
 REFRESH_MS = 30_000
 PAGES = ("Panoramica", "Paper simulato", "Conto IBKR", "Backtest", "Log", "Attività")
 RUNNING = {"paper": "Aggiornamento del paper simulato", "backtest": "Backtest in corso",
@@ -749,6 +750,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("trading-bot")
     app.setDesktopFileName("trading-bot")
     app.setStyle("Fusion")                  # stesso aspetto su KDE, GNOME e window manager
+    app.setWindowIcon(QIcon.fromTheme("trading-bot", QIcon(str(ICON))))
     w = Window()
     w.show()
     return app.exec()
