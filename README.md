@@ -108,7 +108,7 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 34 test
+pytest -q                         # 42 test
 python run_backtest.py            # tabelle a terminale + report/ + dashboard.html
 xdg-open dashboard.html           # dashboard a schede (file HTML unico, funziona offline)
 ```
@@ -148,8 +148,16 @@ drawdown del 20% o equity sotto 700 € (crea il file `KILL`), al massimo un rib
 mese e 6 ordini per esecuzione, solo ordini limit con SmartRouting, log in `logs/`. Il bot si collega a TWS o
 IB Gateway dove l'utente fa login: nel codice non ci sono credenziali.
 
-Avvisi (`bot/notify.py`): se scatta il kill-switch, se il piano supera il limite di ordini o se
-un ordine viene rifiutato (`Cancelled`, `ApiCancelled`, `Inactive`) o va in errore, il bot manda
+Gestione degli ordini: se sul conto ci sono ordini ancora aperti (run precedente, `--force`,
+ordini manuali) il bot non pianifica nulla, per non duplicarli. Dopo ogni ordine aspetta lo
+stato finale fino a `order_timeout_s` secondi (60); se l'ordine non è eseguito per intero lo
+cancella e si ferma, così un acquisto non parte mai se la vendita prima non è andata a buon
+fine. Il mese viene segnato come ribilanciato solo se tutti gli ordini sono eseguiti; altrimenti
+il run successivo ripianifica dalle posizioni reali. Va quindi lanciato a borsa aperta (BVME
+9:00–17:30): fuori orario gli ordini restano in attesa e vengono cancellati allo scadere.
+
+Avvisi (`bot/notify.py`): se scatta il kill-switch, se il piano supera il limite di ordini, se
+ci sono ordini aperti o se un ordine non viene eseguito per intero o va in errore, il bot manda
 un messaggio su Telegram e/o via email. Le credenziali si leggono solo da variabili d'ambiente
 (`TRADINGBOT_TELEGRAM_*`, `TRADINGBOT_SMTP_*`, `TRADINGBOT_MAIL_TO`); `python -m bot.notify`
 invia un messaggio di prova. Un avviso che fallisce viene scritto nel log e non cambia mai
@@ -171,7 +179,7 @@ bot/provenance.py    hash dei dati, del config e commit di ogni esecuzione
 bot/storage.py       scrittura atomica e backup a rotazione di paper/
 tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR
 tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting, paper,
-                     sicurezze live (dry-run, porta, kill-switch, limite ordini), avvisi, backup, hash
+                     sicurezze live (dry-run, porta, kill-switch, limite ordini, ordini aperti e non eseguiti), avvisi, backup, hash
 ```
 
 ## Cosa ho imparato

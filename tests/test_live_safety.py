@@ -14,12 +14,23 @@ import bot.live as live
 from tests.test_backtest import synthetic
 
 
+def _trade(sym, action, qty, status="PendingSubmit", filled=0):
+    return SimpleNamespace(contract=SimpleNamespace(symbol=sym),
+                           order=SimpleNamespace(action=action, totalQuantity=qty),
+                           orderStatus=SimpleNamespace(status=status, filled=filled))
+
+
 class FakeIB:
+    """status: stato a cui arriva ogni ordine dopo il primo sleep ("Submitted" = resta
+    appeso); partial: quote eseguite prima della cancellazione; open: ordini già aperti;
+    held: posizioni già in portafoglio {simbolo: quote}."""
     instances: list = []
 
-    def __init__(self, equity=100_000.0, status="Submitted", fail=False):
-        self.equity, self.status, self.fail = equity, status, fail
-        self.orders, self.connected = [], None
+    def __init__(self, equity=100_000.0, status="Filled", fail=False, partial=0, open=(), held=None):
+        self.equity, self.status, self.fail, self.partial = equity, status, fail, partial
+        self.open, self.held = list(open), dict(held or {})
+        self.orders, self.trades, self.cancelled, self.sleeps = [], [], [], 0
+        self.connected = None
         FakeIB.instances.append(self)
 
     def connect(self, host, port, clientId, readonly):
@@ -29,7 +40,11 @@ class FakeIB:
         return [SimpleNamespace(tag="NetLiquidation", value=str(self.equity), currency="EUR")]
 
     def positions(self):
-        return []
+        return [SimpleNamespace(contract=SimpleNamespace(symbol=k), position=v)
+                for k, v in self.held.items()]
+
+    def reqAllOpenOrders(self):
+        return self.open
 
     def qualifyContracts(self, c):
         pass
@@ -38,10 +53,23 @@ class FakeIB:
         if self.fail:
             raise ConnectionError("TWS disconnessa")
         self.orders.append((c.symbol, o.action, o.totalQuantity))
-        return SimpleNamespace(orderStatus=SimpleNamespace(status=self.status))
+        tr = _trade(c.symbol, o.action, o.totalQuantity)
+        self.trades.append(tr)
+        return tr
 
     def sleep(self, s):
-        pass
+        self.sleeps += 1
+        for tr in self.trades:
+            st = tr.orderStatus
+            if st.status == "PendingSubmit":
+                st.status = self.status
+                st.filled = tr.order.totalQuantity if self.status == "Filled" else self.partial
+
+    def cancelOrder(self, order):
+        self.cancelled.append(order)
+        for tr in self.trades:
+            if tr.order is order and tr.orderStatus.status not in live.DONE_STATUSES:
+                tr.orderStatus.status = "Cancelled"
 
     def disconnect(self):
         pass
@@ -53,7 +81,8 @@ def _cfg(**over):
            "strategy": {"lookback_months": 6, "top_n": 2},
            "costs": {"min_trade_value": 50},
            "broker": {"host": "127.0.0.1", "port": 7497, "client_id": 1, "allow_live": False,
-                      "exchange": "BVME", "currency": "EUR", "limit_buffer": 0.005},
+                      "exchange": "BVME", "currency": "EUR", "limit_buffer": 0.005,
+                      "order_timeout_s": 5},
            "risk": {"max_drawdown": 0.20, "min_equity": 70_000, "max_orders_per_run": 6}}
     for k, v in over.items():
         cfg[k] = {**cfg[k], **v}
@@ -67,7 +96,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "load_prices", lambda *a, **k: (closes, closes))
     alerts = []
     monkeypatch.setattr(live, "notify", lambda s, b="": alerts.append((s, b)) or {"test": "ok"})
-    opts = {"equity": 100_000.0, "status": "Submitted", "fail": False}
+    opts = {"equity": 100_000.0, "status": "Filled", "fail": False, "partial": 0, "open": (), "held": None}
     FakeIB.instances = []
     mod = types.ModuleType("ib_async")
     mod.IB = lambda: FakeIB(**opts)
@@ -148,3 +177,67 @@ def test_eccezione_su_ordine_avvisa_e_si_propaga(env):
     assert [s for s, _ in env.alerts] == ["ordine fallito"]
     st = env.path / "state.json"
     assert not st.exists() or "last_rebalance" not in json.loads(st.read_text())
+
+
+def _state(env):
+    st = env.path / "state.json"
+    return json.loads(st.read_text()) if st.exists() else {}
+
+
+def _n_piano(env):
+    return (env.path / "logs" / "bot.log").read_text().count(" PIANO ")
+
+
+HELD_A = {"A": 1000}  # in portafoglio c'è A, il segnale vuole altro: piano = vendita + acquisto
+
+
+def test_premessa_vendita_prima_degli_acquisti(env):
+    env.opts["held"] = HELD_A
+    live.run(_cfg(), execute=False)
+    log = (env.path / "logs" / "bot.log").read_text()
+    assert _n_piano(env) >= 2 and log.index("PIANO SELL") < log.index("PIANO BUY")
+
+
+def test_vendita_rifiutata_non_fa_partire_gli_acquisti(env):
+    env.opts.update(status="Inactive", held=HELD_A)
+    live.run(_cfg(), execute=True)
+    assert [o[:2] for o in _ib().orders] == [("A", "SELL")]   # nessun BUY senza liquidità
+    assert "last_rebalance" not in _state(env)
+
+
+@pytest.mark.parametrize("partial", [0, 3])
+def test_ordine_appeso_viene_cancellato_e_il_mese_non_e_segnato(env, partial):
+    env.opts.update(status="Submitted", partial=partial)  # mai eseguito per intero
+    live.run(_cfg(), execute=True)
+    ib = _ib()
+    assert len(ib.orders) == 1                          # si ferma al primo
+    assert ib.cancelled == [ib.trades[0].order]
+    assert ib.sleeps <= 5 + 10                          # attesa limitata dal timeout
+    assert "last_rebalance" not in _state(env)
+    assert [s for s, _ in env.alerts] == ["ordine fallito"]
+    assert f"eseguite {partial}/" in env.alerts[0][1]
+    row = (env.path / "logs" / "orders.csv").read_text().splitlines()[0].split(",")
+    assert row[-2:] == ["Cancelled", str(float(partial))]
+
+
+def test_tutti_eseguiti_segna_il_mese(env):
+    live.run(_cfg(), execute=True)
+    ib = _ib()
+    assert len(ib.orders) == _n_piano(env) and ib.cancelled == []
+    assert all(t.orderStatus.status == "Filled" for t in ib.trades)
+    assert "last_rebalance" in _state(env)
+
+
+@pytest.mark.parametrize("execute", [False, True])
+def test_ordini_aperti_bloccano_il_piano(env, execute):
+    env.opts["open"] = [_trade("A", "BUY", 10, status="Submitted")]
+    live.run(_cfg(), execute=execute, force=True)
+    assert _ib().orders == []
+    assert "last_rebalance" not in _state(env)
+    assert [s for s, _ in env.alerts] == (["ordini aperti"] if execute else [])
+
+
+def test_ordini_gia_chiusi_non_bloccano(env):
+    env.opts["open"] = [_trade("A", "BUY", 10, status="Filled", filled=10)]
+    live.run(_cfg(), execute=True)
+    assert _ib().orders and "last_rebalance" in _state(env)
