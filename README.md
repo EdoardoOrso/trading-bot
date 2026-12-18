@@ -108,13 +108,19 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 13 test
+pytest -q                         # 34 test
 python run_backtest.py            # tabelle a terminale + report/ + dashboard.html
 xdg-open dashboard.html           # dashboard a schede (file HTML unico, funziona offline)
 ```
 
 I dati vengono scaricati da Yahoo al primo avvio e salvati in `data/`. Yahoo può correggere
 i prezzi storici, quindi numeri leggermente diversi da quelli sopra sono normali.
+
+Ogni esecuzione registra la propria impronta (`bot/provenance.py`): sha256 dei prezzi usati,
+sha256 del config, commit git e se c'erano modifiche locali, versioni di Python e pandas.
+Il backtest la scrive in `report*/meta.json` e in fondo a `report.md`, il paper simulato
+aggiunge una riga a `paper/runs.jsonl`. Se due run danno numeri diversi, gli hash dicono
+subito se sono cambiati i dati o il codice.
 
 ## Paper trading simulato (senza broker)
 
@@ -130,6 +136,10 @@ python run_paper.py --config config_100k.yaml    # scenario ipotetico da 100.000
 
 Con un ribilanciamento al mese servono anni di simulazione prima che il confronto significhi qualcosa.
 
+Prima di modificare lo stato, ogni esecuzione archivia `paper/` in `backups/` (ultimi 30,
+cambiabili con `--keep` e `--backup-dir`), anche prima di un `--reset`; `state.json` viene
+scritto in modo atomico. Ripristino: `tar -xzf backups/paper-<data>.tar.gz`.
+
 ## Esecuzione su IBKR (presente ma non usata)
 
 Il codice di esecuzione esiste ed è pensato per essere sicuro per default: DRY-RUN se non
@@ -137,6 +147,13 @@ si passa `--execute`, rifiuto delle porte live finché `allow_live: false`, kill
 drawdown del 20% o equity sotto 700 € (crea il file `KILL`), al massimo un ribilanciamento al
 mese e 6 ordini per esecuzione, solo ordini limit con SmartRouting, log in `logs/`. Il bot si collega a TWS o
 IB Gateway dove l'utente fa login: nel codice non ci sono credenziali.
+
+Avvisi (`bot/notify.py`): se scatta il kill-switch, se il piano supera il limite di ordini o se
+un ordine viene rifiutato (`Cancelled`, `ApiCancelled`, `Inactive`) o va in errore, il bot manda
+un messaggio su Telegram e/o via email. Le credenziali si leggono solo da variabili d'ambiente
+(`TRADINGBOT_TELEGRAM_*`, `TRADINGBOT_SMTP_*`, `TRADINGBOT_MAIL_TO`); `python -m bot.notify`
+invia un messaggio di prova. Un avviso che fallisce viene scritto nel log e non cambia mai
+cosa fa il bot. Le sicurezze sono coperte da test con un finto `ib_async` (`tests/test_live_safety.py`).
 
 ## Struttura
 
@@ -149,8 +166,12 @@ bot/metrics.py       CAGR, volatilità, Sharpe, max drawdown, Calmar
 bot/dashboard.py     dashboard HTML a schede: backtest per scenario e paper simulato
 bot/paper.py         paper trading simulato in locale
 bot/live.py          esecuzione IBKR con kill-switch (non usata)
+bot/notify.py        avvisi Telegram / email (credenziali solo da variabili d'ambiente)
+bot/provenance.py    hash dei dati, del config e commit di ogni esecuzione
+bot/storage.py       scrittura atomica e backup a rotazione di paper/
 tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR
-tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting, paper
+tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting, paper,
+                     sicurezze live (dry-run, porta, kill-switch, limite ordini), avvisi, backup, hash
 ```
 
 ## Cosa ho imparato

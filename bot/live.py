@@ -6,7 +6,9 @@ Sicurezze:
   - kill-switch su drawdown massimo e equity minima (crea il file KILL);
   - al massimo un ribilanciamento al mese e `max_orders_per_run` ordini;
   - ordini LIMIT (non market) a ±limit_buffer dall'ultimo prezzo;
-  - log di tutto in logs/.
+  - log di tutto in logs/;
+  - avvisi (Telegram/email, vedi bot/notify.py) se scatta il kill-switch, se si supera il
+    limite di ordini o se un ordine fallisce. Gli avvisi non cambiano mai il comportamento.
 """
 from __future__ import annotations
 
@@ -19,9 +21,12 @@ from pathlib import Path
 import pandas as pd
 
 from .data import drop_incomplete_today, load_prices
+from .notify import notify
+from .storage import atomic_write_text
 from .strategy import dual_momentum
 
 PAPER_PORTS = {7497, 4002}
+FAILED_STATUSES = {"Cancelled", "ApiCancelled", "Inactive"}
 STATE = Path("state.json")
 KILL = Path("KILL")
 LOGS = Path("logs")
@@ -48,7 +53,7 @@ def _load_state() -> dict:
 
 
 def _save_state(s: dict) -> None:
-    STATE.write_text(json.dumps(s, indent=2))
+    atomic_write_text(STATE, json.dumps(s, indent=2))
 
 
 def _log(msg: str) -> None:
@@ -57,6 +62,15 @@ def _log(msg: str) -> None:
     print(line)
     with open(LOGS / "bot.log", "a") as f:
         f.write(line + "\n")
+
+
+def _alert(subject: str, body: str = "") -> None:
+    """Avviso best-effort: qualunque errore viene solo registrato nel log."""
+    try:
+        res = notify(subject, body)
+    except Exception as e:  # noqa: BLE001
+        res = {"notify": f"errore: {type(e).__name__}: {e}"}
+    _log(f"AVVISO '{subject}': {res or 'nessun canale configurato'}")
 
 
 def run(cfg: dict, execute: bool = False, force: bool = False) -> None:
@@ -100,6 +114,10 @@ def run(cfg: dict, execute: bool = False, force: bool = False) -> None:
             KILL.write_text(f"{datetime.now()} equity={equity} dd={dd:.3f}\n")
             _save_state(state)
             _log("KILL-SWITCH attivato: nessun ordine. Il bot non ripartirà finché non cancelli KILL.")
+            _alert("KILL-SWITCH attivato",
+                   f"equity {equity:.2f} {b['currency']}, massimo {peak:.2f}, drawdown {dd:.1%} "
+                   f"(limiti: drawdown {risk['max_drawdown']:.0%}, equity minima {risk['min_equity']}). "
+                   "Nessun ordine inviato. Il bot resta fermo finché non cancelli il file KILL.")
             return
 
         held = {p.contract.symbol: int(p.position) for p in ib.positions()}
@@ -117,6 +135,8 @@ def run(cfg: dict, execute: bool = False, force: bool = False) -> None:
 
         if len(plan) > risk["max_orders_per_run"]:
             _log(f"{len(plan)} ordini > limite {risk['max_orders_per_run']}: mi fermo per sicurezza.")
+            _alert("limite ordini superato",
+                   f"{len(plan)} ordini pianificati, limite {risk['max_orders_per_run']}. Nessun ordine inviato.")
             return
         for t, sym, delta, px in plan:
             _log(f"PIANO {'BUY' if delta > 0 else 'SELL'} {abs(delta)} {sym} ~{px:.2f}")
@@ -134,11 +154,20 @@ def run(cfg: dict, execute: bool = False, force: bool = False) -> None:
                 ib.qualifyContracts(c)
                 side = "BUY" if delta > 0 else "SELL"
                 lim = px * (1 + b["limit_buffer"]) if delta > 0 else px * (1 - b["limit_buffer"])
-                trade = ib.placeOrder(c, LimitOrder(side, abs(delta), round(lim, 2), tif="DAY"))
-                ib.sleep(5)
-                _log(f"ORDINE {side} {abs(delta)} {sym} lim {lim:.2f} -> {trade.orderStatus.status}")
+                try:
+                    trade = ib.placeOrder(c, LimitOrder(side, abs(delta), round(lim, 2), tif="DAY"))
+                    ib.sleep(5)
+                except Exception as e:
+                    _log(f"ORDINE {side} {abs(delta)} {sym} ERRORE {type(e).__name__}: {e}")
+                    _alert("ordine fallito", f"{side} {abs(delta)} {sym} lim {lim:.2f}: "
+                                             f"{type(e).__name__}: {e}")
+                    raise
+                status = trade.orderStatus.status
+                _log(f"ORDINE {side} {abs(delta)} {sym} lim {lim:.2f} -> {status}")
+                if status in FAILED_STATUSES:
+                    _alert("ordine fallito", f"{side} {abs(delta)} {sym} lim {lim:.2f}: stato {status}")
                 wr.writerow([datetime.now().isoformat(), sym, side, abs(delta),
-                             round(lim, 2), trade.orderStatus.status])
+                             round(lim, 2), status])
         state["last_rebalance"] = month
         _save_state(state)
     finally:

@@ -4,6 +4,8 @@
   python run_paper.py --config config_100k.yaml --reset   # cancella lo stato e riparte da domani
 
 Si può lanciare quando si vuole: recupera da solo tutti i giorni mancanti.
+Prima di toccare lo stato fa un backup di paper/ in backups/ (ultimi 30, vedi bot/storage.py)
+e a ogni esecuzione aggiunge a paper/runs.jsonl l'hash dei dati usati (bot/provenance.py).
 """
 from __future__ import annotations
 
@@ -19,6 +21,8 @@ from bot.dashboard import build_all
 from bot.data import drop_incomplete_today, load_prices
 from bot.metrics import metrics
 from bot.paper import new_state, step
+from bot.provenance import run_info
+from bot.storage import atomic_write_text, backup_dir
 
 
 def main() -> None:
@@ -26,11 +30,16 @@ def main() -> None:
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--dir", default="paper")
     ap.add_argument("--reset", action="store_true")
+    ap.add_argument("--backup-dir", default="backups", help="dove salvare i backup di --dir")
+    ap.add_argument("--keep", type=int, default=30, help="quanti backup tenere")
     a = ap.parse_args()
 
     cfg = yaml.safe_load(open(a.config))
     u = cfg["universe"]
     out = Path(a.dir)
+    bk = backup_dir(out, a.backup_dir, a.keep)
+    if bk:
+        print(f"Backup di {out}/: {bk}")
     out.mkdir(exist_ok=True)
     f_state = out / "state.json"
 
@@ -50,13 +59,20 @@ def main() -> None:
     closes = drop_incomplete_today(closes)
     opens = opens.loc[closes.index]
     n = step(state, opens, closes, Costs(**cfg["costs"]))
-    f_state.write_text(json.dumps(state, indent=1))
+    atomic_write_text(f_state, json.dumps(state, indent=1))
+    info = {**run_info(opens, closes, a.config), "giorni_elaborati": n,
+            "ultimo_giorno": state["last_date"]}
+    with open(out / "runs.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(info) + "\n")
 
     h = pd.DataFrame(state["history"], columns=["data", "strategia", "buyhold"])
     h.to_csv(out / "equity.csv", index=False)
     pd.DataFrame(state["trades"]).to_csv(out / "trades.csv", index=False)
 
     print(f"Giorni elaborati ora: {n}   ultimo giorno: {state['last_date'] or '-'}")
+    print(f"Dati usati: sha256 close {info['dati']['sha256_close'][:12]}  "
+          f"commit {(info['git']['commit'] or '-')[:7]}"
+          f"{' + modifiche locali' if info['git']['modifiche_locali'] else ''}")
     print(f"Dashboard aggiornata: {build_all(paper_dir=a.dir)}")
     if h.empty:
         print(f"Nessun giorno di borsa completo dal {state['start']}: rilancia domani sera.")

@@ -16,6 +16,7 @@ import yaml
 from bot.backtest import Costs, run_backtest
 from bot.data import load_prices
 from bot.metrics import compare
+from bot.provenance import run_info
 from bot.strategy import buy_and_hold, dual_momentum
 from bot.walkforward import walk_forward
 
@@ -32,6 +33,7 @@ def main() -> None:
     u = cfg["universe"]
     tickers = list(dict.fromkeys(u["risky"] + [u["defensive"], u["cash"], u["benchmark"]]))
     opens, closes = load_prices(tickers, cfg["data"]["start"], cfg["data"]["cache_dir"], a.refresh)
+    info = run_info(opens, closes, a.config)
     costs = Costs(**cfg["costs"])
     cash = cfg["capital"]
     base = {"risky": u["risky"], "defensive": u["defensive"], "cash": u["cash"]}
@@ -82,11 +84,18 @@ def main() -> None:
     pd.DataFrame({"strategia_fissi": s.equity, "buyhold_fissi": b.equity}).to_csv(out / "equity_fissi.csv")
     wf_ch.to_csv(out / "wf_params.csv", index=False)
     (out / "meta.json").write_text(json.dumps({"capitale": cash, "costi": cfg["costs"],
-                                               "config": a.config}, indent=1))
+                                               "config": a.config, "esecuzione": info}, indent=1))
     with open(out / "report.md", "w") as f:
         f.write("# Report backtest\n\n## Parametri fissi\n\n" + t1.to_markdown() +
                 f"\n\nOperazioni: {len(s.trades)} — commissioni: {s.total_fees:.2f} EUR\n\n"
-                "## Walk-forward\n\n" + t2.to_markdown() + "\n\n" + wf_ch.to_markdown(index=False) + "\n")
+                "## Walk-forward\n\n" + t2.to_markdown() + "\n\n" + wf_ch.to_markdown(index=False) + "\n"
+                "\n## Riproducibilità\n\n"
+                f"- dati: {info['dati']['dal']} → {info['dati']['al']}, {info['dati']['righe']} giorni\n"
+                f"- sha256 close: `{info['dati']['sha256_close']}`\n"
+                f"- sha256 open: `{info['dati']['sha256_open']}`\n"
+                f"- config: `{a.config}` sha256 `{info['config_sha256']}`\n"
+                f"- commit: `{info['git']['commit']}` modifiche locali: {info['git']['modifiche_locali']}\n"
+                f"- Python {info['python']}, pandas {info['pandas']}\n")
 
     try:
         import matplotlib.pyplot as plt
@@ -101,7 +110,10 @@ def main() -> None:
     except ImportError:
         pass
     from bot.dashboard import build_all
-    print(f"\nReport salvato in {out}/  (dashboard: {build_all()})")
+    print(f"\nDati: sha256 close {info['dati']['sha256_close'][:12]}  "
+          f"commit {(info['git']['commit'] or '-')[:7]}"
+          f"{' + modifiche locali' if info['git']['modifiche_locali'] else ''}")
+    print(f"Report salvato in {out}/  (dashboard: {build_all()})")
 
 
 if __name__ == "__main__":
