@@ -108,7 +108,7 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 59 test
+pytest -q                         # 62 test
 python run_backtest.py            # tabelle a terminale + report/ + dashboard.html
 xdg-open dashboard.html           # dashboard a schede (file HTML unico, funziona offline)
 ```
@@ -165,12 +165,14 @@ cosa fa il bot. Le sicurezze sono coperte da test con un finto `ib_async` (`test
 
 ## App desktop (facoltativa)
 
-`run_gui.py` apre una finestra Qt (PySide6) con lo stato del bot: banner con porta paper/reale
-e KILL, ultimo ribilanciamento, ultima equity e ultimo segnale presi da `logs/bot.log`, paper
-simulato, ordini di `logs/orders.csv`, report dei backtest e log. Si aggiorna ogni 30 secondi.
+`run_gui.py` apre una finestra Qt (PySide6), con tema scuro o chiaro, divisa in pagine:
+panoramica (stato con porta paper/reale e KILL, numeri chiave, azioni), paper simulato, conto
+IBKR, backtest, log e attività. I grafici, con i valori al passaggio del mouse, mostrano equity e
+drawdown del paper simulato contro il buy & hold, il walk-forward di ogni report e l'equity del
+conto IBKR letta da `logs/bot.log` a ogni esecuzione. Si aggiorna ogni 30 secondi.
 
 I pulsanti lanciano gli script esistenti come processi separati, uno alla volta, con l'output
-nella scheda "Output": aggiorna paper, backtest (mai `--holdout`), dry-run IBKR, attiva KILL.
+nella pagina "Attività": aggiorna paper, backtest (mai `--holdout`), dry-run IBKR, attiva KILL.
 "Esegui ordini (paper)" lancia `run_live.py --execute` solo dopo un dry-run riuscito con lo
 stesso config, mostra il piano e chiede conferma, ed è disattivato se la porta non è paper,
 anche con `allow_live: true`. L'app non parla con IBKR e non tocca le sicurezze di
@@ -200,10 +202,12 @@ bot/storage.py       scrittura atomica e backup a rotazione di paper/
 bot/status.py        stato del bot letto dai file, senza scrivere niente (per l'app)
 bot/actions.py       azioni permesse all'app: quali script lancia e con quali controlli
 bot/gui.py           app desktop PySide6 (run_gui.py, dipendenza opzionale)
+bot/charts.py        grafico a linee per l'app, disegnato con QPainter
+bot/theme.py         temi scuro e chiaro dell'app
 tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR, launcher del menu
 tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting, paper,
                      sicurezze live (dry-run, porta, kill-switch, limite ordini, ordini aperti e non eseguiti), avvisi, backup, hash,
-                     lettura dello stato e azioni dell'app
+                     lettura dello stato, azioni e temi dell'app
 ```
 
 ## Cosa ho imparato
