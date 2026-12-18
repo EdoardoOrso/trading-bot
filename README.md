@@ -108,7 +108,7 @@ Risultato: 8,8 punti sotto. **Non superato.**
 git clone <questo repository> && cd trading-bot
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pytest -q                         # 42 test
+pytest -q                         # 59 test
 python run_backtest.py            # tabelle a terminale + report/ + dashboard.html
 xdg-open dashboard.html           # dashboard a schede (file HTML unico, funziona offline)
 ```
@@ -163,6 +163,26 @@ un messaggio su Telegram e/o via email. Le credenziali si leggono solo da variab
 invia un messaggio di prova. Un avviso che fallisce viene scritto nel log e non cambia mai
 cosa fa il bot. Le sicurezze sono coperte da test con un finto `ib_async` (`tests/test_live_safety.py`).
 
+## App desktop (facoltativa)
+
+`run_gui.py` apre una finestra Qt (PySide6) con lo stato del bot: banner con porta paper/reale
+e KILL, ultimo ribilanciamento, ultima equity e ultimo segnale presi da `logs/bot.log`, paper
+simulato, ordini di `logs/orders.csv`, report dei backtest e log. Si aggiorna ogni 30 secondi.
+
+I pulsanti lanciano gli script esistenti come processi separati, uno alla volta, con l'output
+nella scheda "Output": aggiorna paper, backtest (mai `--holdout`), dry-run IBKR, attiva KILL.
+"Esegui ordini (paper)" lancia `run_live.py --execute` solo dopo un dry-run riuscito con lo
+stesso config, mostra il piano e chiede conferma, ed è disattivato se la porta non è paper,
+anche con `allow_live: true`. L'app non parla con IBKR e non tocca le sicurezze di
+`bot/live.py`; non cancella KILL e non cambia porta o `allow_live`. Le posizioni reali su IBKR
+non sono salvate su file: le mostra l'output del dry-run.
+
+```bash
+pip install -r requirements-gui.txt
+python run_gui.py
+sh tools/install_desktop.sh       # voce "trading-bot" nel menu delle applicazioni
+```
+
 ## Struttura
 
 ```
@@ -177,9 +197,13 @@ bot/live.py          esecuzione IBKR con kill-switch (non usata)
 bot/notify.py        avvisi Telegram / email (credenziali solo da variabili d'ambiente)
 bot/provenance.py    hash dei dati, del config e commit di ogni esecuzione
 bot/storage.py       scrittura atomica e backup a rotazione di paper/
-tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR
+bot/status.py        stato del bot letto dai file, senza scrivere niente (per l'app)
+bot/actions.py       azioni permesse all'app: quali script lancia e con quali controlli
+bot/gui.py           app desktop PySide6 (run_gui.py, dipendenza opzionale)
+tools/               controllo dei ticker su Yahoo e degli ISIN su IBKR, launcher del menu
 tests/               niente lookahead, costi, liquidità mai negativa, criterio, dashboard, SmartRouting, paper,
-                     sicurezze live (dry-run, porta, kill-switch, limite ordini, ordini aperti e non eseguiti), avvisi, backup, hash
+                     sicurezze live (dry-run, porta, kill-switch, limite ordini, ordini aperti e non eseguiti), avvisi, backup, hash,
+                     lettura dello stato e azioni dell'app
 ```
 
 ## Cosa ho imparato

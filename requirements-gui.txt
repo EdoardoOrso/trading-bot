@@ -1,0 +1,3 @@
+# Dipendenze opzionali per l'app desktop (run_gui.py). Il bot funziona anche senza.
+-r requirements.txt
+PySide6-Essentials>=6.8
