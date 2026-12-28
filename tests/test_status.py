@@ -16,7 +16,7 @@ def test_progetto_vuoto(tmp_path):
     s = status.snapshot(tmp_path)
     assert s["broker"] is None and s["segnale"] is None and s["equity"] is None
     assert s["live"]["kill"] is False and s["live"]["state"] is None
-    assert s["log"] == [] and s["ordini"] == [] and s["paper"] is None and s["report"] == []
+    assert s["log"] == [] and s["ordini"] == [] and s["storico_equity"] == [] and s["paper"] is None and s["report"] == []
     assert sorted(p.name for p in tmp_path.iterdir()) == []          # non scrive niente
 
 
@@ -47,6 +47,14 @@ def test_log_reale_di_live(env):  # noqa: F811
     assert s["live"]["state"]["last_rebalance"]
     assert s["ordini"] and {o["stato"] for o in s["ordini"]} == {"Filled"}
     assert isinstance(s["ordini"][0]["qty"], int)
+    live.run(_cfg(), execute=False, force=True)
+    h = status.snapshot(env.path)["storico_equity"]
+    assert [x["equity"] for x in h] == [100_000.0, 100_000.0]
+
+
+def test_drawdown():
+    assert status.drawdown([100, 110, 99, 121]) == [0.0, 0.0, -10.0, 0.0]
+    assert status.drawdown([]) == []
 
 
 def test_pesi_con_repr_numpy():

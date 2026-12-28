@@ -82,6 +82,30 @@ def last_equity(lines: list[str]) -> dict | None:
     return None
 
 
+def equity_history(path: str | Path) -> list[dict]:
+    """Tutte le equity lette dal broker nel log, in ordine: una riga per esecuzione di live.py."""
+    p = Path(path)
+    if not p.exists():
+        return []
+    out = []
+    with open(p, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            m = RE_EQUITY.match(line)
+            if m:
+                out.append({"quando": m["ts"], "equity": float(m["eq"]),
+                            "drawdown_pct": float(m["dd"])})
+    return out
+
+
+def drawdown(values: list[float]) -> list[float]:
+    """Drawdown in % dal massimo precedente (0 = sul massimo, -10 = 10% sotto)."""
+    out, peak = [], None
+    for v in values:
+        peak = v if peak is None else max(peak, v)
+        out.append(round((v / peak - 1) * 100, 2) if peak else 0.0)
+    return out
+
+
 def read_orders(path: str | Path, n: int = 50) -> list[dict]:
     """Ultimi n ordini di logs/orders.csv (senza intestazione, scritto da live.py), dal più recente."""
     rows = []
@@ -138,7 +162,10 @@ def reports(root: Path) -> list[dict]:
                          dd_strategia=p["wf"]["m_strategia"].get("max_drawdown"),
                          dd_buyhold=p["wf"]["m_buyhold"].get("max_drawdown"),
                          commissioni=p["wf"]["commissioni"],
-                         superato=p["verdetto"]["passed"])
+                         superato=p["verdetto"]["passed"],
+                         criterio=p["verdetto"]["criterio"],
+                         serie={k: p["wf"][k] for k in ("date", "strategia", "buyhold",
+                                                        "dd_strategia", "dd_buyhold")})
             except Exception as e:  # noqa: BLE001
                 r["errore"] = f"{type(e).__name__}: {e}"
         out.append(r)
@@ -173,6 +200,7 @@ def snapshot(root: str | Path = ".", config: str = "config.yaml", log_lines: int
             "live": _section(live_state, root),
             "segnale": last_signal(log),
             "equity": last_equity(log),
+            "storico_equity": _section(equity_history, root / "logs" / "bot.log"),
             "log": log[-log_lines:],
             "ordini": _section(read_orders, root / "logs" / "orders.csv"),
             "paper": _section(paper, root),
